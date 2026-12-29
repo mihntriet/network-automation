@@ -1,0 +1,6 @@
+__pycache__/
+*.log
+.env
+DA3-*.zip
+scripts/backups/
+*.pdf

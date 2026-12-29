@@ -1,0 +1,106 @@
+# Sinh bởi tools/tao_cau_hinh.py cho nhóm K = 4727 (X = 47, Y = 27).
+name: da3-4727
+
+x-router: &router
+  build: ./router
+  image: da3-router
+  cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN]
+  sysctls:
+    net.ipv4.ip_forward: 1
+  environment: &matkhau
+    NET_PASS: ${NET_PASS:?hay chay lenh export NET_PASS truoc}
+  # Xóa default route Docker tự thêm, rồi mới chạy FRR và SSH của image.
+  command: sh -c "ip route del default; exec /start.sh"
+
+# Link và LAN: không có tùy chọn này, Docker 28+ chặn gói đi qua router.
+x-dinh-tuyen: &dinhtuyen
+  com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+
+services:
+  r1:
+    <<: *router
+    hostname: R1-4727
+    networks:
+      mgmt: {ipv4_address: 172.20.27.11}
+      l12: {ipv4_address: 10.47.27.1}
+      l13: {ipv4_address: 10.47.27.9}
+      lan1: {ipv4_address: 10.147.127.1}
+
+  r2:
+    <<: *router
+    hostname: R2-4727
+    networks:
+      mgmt: {ipv4_address: 172.20.27.12}
+      l12: {ipv4_address: 10.47.27.2}
+      l23: {ipv4_address: 10.47.27.17}
+      lan2: {ipv4_address: 10.147.127.65}
+
+  r3:
+    <<: *router
+    hostname: R3-4727
+    networks:
+      mgmt: {ipv4_address: 172.20.27.13}
+      l13: {ipv4_address: 10.47.27.10}
+      l23: {ipv4_address: 10.47.27.18}
+      lan3: {ipv4_address: 10.147.127.129}
+
+  h1:
+    image: alpine:3.20
+    init: true
+    cap_add: [NET_ADMIN]
+    command: sh -c "ip route replace default via 10.147.127.1 && exec sleep infinity"
+    networks:
+      lan1: {ipv4_address: 10.147.127.10}
+
+  h2:
+    image: alpine:3.20
+    init: true
+    cap_add: [NET_ADMIN]
+    command: sh -c "ip route replace default via 10.147.127.65 && exec sleep infinity"
+    networks:
+      lan2: {ipv4_address: 10.147.127.74}
+
+  srv3:
+    image: nginx:1.27-alpine
+    cap_add: [NET_ADMIN]
+    command: sh -c "ip route replace default via 10.147.127.129 && exec nginx -g 'daemon off;'"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    networks:
+      lan3: {ipv4_address: 10.147.127.138}
+
+  netauto:
+    build: ./netauto
+    image: da3-netauto
+    init: true
+    working_dir: /work
+    command: sleep infinity
+    environment:
+      <<: *matkhau
+      TZ: ICT-7   # giờ Việt Nam cho tên file backup
+    volumes:
+      - ./scripts:/work/scripts
+    networks:
+      mgmt: {ipv4_address: 172.20.27.10}
+
+networks:
+  mgmt:
+    ipam: {config: [{subnet: 172.20.27.0/24, gateway: 172.20.27.254}]}
+  l12:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.47.27.0/29, gateway: 10.47.27.6}]}
+  l13:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.47.27.8/29, gateway: 10.47.27.14}]}
+  l23:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.47.27.16/29, gateway: 10.47.27.22}]}
+  lan1:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.147.127.0/26, gateway: 10.147.127.62}]}
+  lan2:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.147.127.64/26, gateway: 10.147.127.126}]}
+  lan3:
+    driver_opts: *dinhtuyen
+    ipam: {config: [{subnet: 10.147.127.128/26, gateway: 10.147.127.190}]}

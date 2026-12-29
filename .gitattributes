@@ -1,0 +1,2 @@
+# Giữ xuống dòng kiểu LF: start.sh có CRLF sẽ không chạy trong container.
+* text=auto eol=lf
